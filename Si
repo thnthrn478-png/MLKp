@@ -1,0 +1,537 @@
+-- อัปเดตสคริปต์โดย: ANMKOP5771
+-- ติดต่อ/รายงานบัค TikTok: @Fly v1
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local Humanoid = Character:WaitForChild("Humanoid")
+local RootPart = Character:WaitForChild("HumanoidRootPart")
+
+LocalPlayer.CharacterAdded:Connect(function(newChar)
+    Character = newChar
+    Humanoid = newChar:WaitForChild("Humanoid")
+    RootPart = newChar:WaitForChild("HumanoidRootPart")
+end)
+
+-- สถานะระบบต่างๆ
+local State = {
+    SpeedEnabled = false,
+    WalkSpeed = 16,
+    InfJump = false,
+    HighJump = false,
+    JumpPower = 50,
+    AutoFarmNPC = false,
+    NPCFlySpeed = 50,
+    FlyEnabled = false,
+    FlySpeed = 100,
+    FullBright = false,
+    FpsBoost = false,
+    ESPEnabled = false,
+    PullEnabled = false,
+    SelectedTargetName = nil, -- nil = ดึงทุกคน, ถ้ามีชื่อ = ดึงเฉพาะคนนั้น
+    PullDistance = 8,
+    UIVisible = true
+}
+
+local OriginalLighting = {
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    FogEnd = Lighting.FogEnd,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient
+}
+
+local function PlaySound(id)
+    pcall(function()
+        local sound = Instance.new("Sound")
+        sound.SoundId = "rbxassetid://" .. id
+        sound.Volume = 0.5
+        sound.Parent = SoundService
+        sound:Play()
+        game:GetService("Debris"):AddItem(sound, 1)
+    end)
+end
+
+-- สร้าง ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ANMKOP5771_RainbowHub_V3"
+ScreenGui.ResetOnSpawn = false
+pcall(function() ScreenGui.Parent = game:GetService("CoreGui") end)
+if not ScreenGui.Parent then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+-- โฟลเดอร์เก็บป้าย ESP
+local ESPFolder = Instance.new("Folder")
+ESPFolder.Name = "ANMKOP_ESP_Folder"
+ESPFolder.Parent = ScreenGui
+
+-- พื้นที่ปุ่มลัด "+" ด้านนอก
+local PinArea = Instance.new("Frame")
+PinArea.Size = UDim2.new(0, 160, 0, 520)
+PinArea.Position = UDim2.new(0.84, 0, 0.18, 0)
+PinArea.BackgroundTransparency = 1
+PinArea.Parent = ScreenGui
+
+local PinLayout = Instance.new("UIListLayout")
+PinLayout.Padding = UDim.new(0, 8)
+PinLayout.SortOrder = Enum.SortOrder.LayoutOrder
+PinLayout.Parent = PinArea
+
+-- ปุ่มเปิด/ปิดเมนู
+local ToggleUIBtn = Instance.new("TextButton")
+ToggleUIBtn.Name = "ToggleUI"
+ToggleUIBtn.Size = UDim2.new(0, 130, 0, 42)
+ToggleUIBtn.Position = UDim2.new(0.02, 0, 0.08, 0)
+ToggleUIBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+ToggleUIBtn.Text = "เปิด/ปิด เมนู"
+ToggleUIBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleUIBtn.Font = Enum.Font.GothamBold
+ToggleUIBtn.TextSize = 14
+ToggleUIBtn.Parent = ScreenGui
+Instance.new("UICorner", ToggleUIBtn).CornerRadius = UDim.new(0, 8)
+
+local ToggleStroke = Instance.new("UIStroke")
+ToggleStroke.Thickness = 2.5
+ToggleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ToggleStroke.Parent = ToggleUIBtn
+
+-- หน้าต่างหลัก (ขยายให้ใหญ่ขึ้น: 480 x 600)
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 480, 0, 600)
+MainFrame.Position = UDim2.new(0.5, -240, 0.5, -300)
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 16)
+
+local RainbowStroke = Instance.new("UIStroke")
+RainbowStroke.Thickness = 4
+RainbowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+RainbowStroke.Parent = MainFrame
+
+-- ปุ่มลบเมนูถาวร
+local DeleteMenuBtn = Instance.new("TextButton")
+DeleteMenuBtn.Size = UDim2.new(0, 56, 0, 32)
+DeleteMenuBtn.Position = UDim2.new(1, -68, 0, 12)
+DeleteMenuBtn.BackgroundColor3 = Color3.fromRGB(205, 50, 50)
+DeleteMenuBtn.Text = "ลบเมนู"
+DeleteMenuBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+DeleteMenuBtn.Font = Enum.Font.GothamBold
+DeleteMenuBtn.TextSize = 12
+DeleteMenuBtn.Parent = MainFrame
+Instance.new("UICorner", DeleteMenuBtn).CornerRadius = UDim.new(0, 6)
+
+DeleteMenuBtn.MouseButton1Click:Connect(function()
+    PlaySound(138122913)
+    ScreenGui:Destroy()
+end)
+
+-- ข้อความแจ้งเตือนรายงานบัคด้านบน
+local TopNotice = Instance.new("TextLabel")
+TopNotice.Size = UDim2.new(1, -90, 0, 38)
+TopNotice.Position = UDim2.new(0, 16, 0, 10)
+TopNotice.BackgroundTransparency = 1
+TopNotice.Text = "ถ้ามีบัคให้รายงาน หรือสคริปต์ใช้/เปิดไม่ได้ ให้รายงานใน TikTok: @Fly v1"
+TopNotice.TextColor3 = Color3.fromRGB(255, 230, 100)
+TopNotice.Font = Enum.Font.GothamBold
+TopNotice.TextSize = 12
+TopNotice.TextWrapped = true
+TopNotice.TextXAlignment = Enum.TextXAlignment.Left
+TopNotice.Parent = MainFrame
+
+-- ชื่อผู้สร้าง
+local CreatorLabel = Instance.new("TextLabel")
+CreatorLabel.Size = UDim2.new(1, -32, 0, 26)
+CreatorLabel.Position = UDim2.new(0, 16, 0, 50)
+CreatorLabel.BackgroundTransparency = 1
+CreatorLabel.Text = "สร้างโดย: ANMKOP5771"
+CreatorLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+CreatorLabel.Font = Enum.Font.GothamBlack
+CreatorLabel.TextSize = 17
+CreatorLabel.TextXAlignment = Enum.TextXAlignment.Left
+CreatorLabel.Parent = MainFrame
+
+-- พื้นที่เลื่อนดูสคริปต์ทั้งหมด
+local ScrollFrame = Instance.new("ScrollingFrame")
+ScrollFrame.Size = UDim2.new(1, -28, 1, -96)
+ScrollFrame.Position = UDim2.new(0, 14, 0, 84)
+ScrollFrame.BackgroundTransparency = 1
+ScrollFrame.ScrollBarThickness = 7
+ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 1050)
+ScrollFrame.Parent = MainFrame
+
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Padding = UDim.new(0, 12)
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Parent = ScrollFrame
+
+local function CreateSection(height)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, -12, 0, height)
+    frame.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
+    frame.Parent = ScrollFrame
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = 1.5
+    stroke.Color = Color3.fromRGB(55, 55, 70)
+    stroke.Parent = frame
+    return frame, stroke
+end
+
+local function AddPlusButton(parentFrame, titleText, toggleFunc, getState)
+    local plusBtn = Instance.new("TextButton")
+    plusBtn.Size = UDim2.new(0, 32, 0, 32)
+    plusBtn.Position = UDim2.new(1, -40, 0, 8)
+    plusBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+    plusBtn.Text = "+"
+    plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    plusBtn.Font = Enum.Font.GothamBold
+    plusBtn.TextSize = 18
+    plusBtn.Parent = parentFrame
+    Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(0, 6)
+
+    plusBtn.MouseButton1Click:Connect(function()
+        PlaySound(138122913)
+        if PinArea:FindFirstChild("Pin_" .. titleText) then return end
+
+        local shortcut = Instance.new("Frame")
+        shortcut.Name = "Pin_" .. titleText
+        shortcut.Size = UDim2.new(1, 0, 0, 36)
+        shortcut.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+        shortcut.Parent = PinArea
+        Instance.new("UICorner", shortcut).CornerRadius = UDim.new(0, 6)
+
+        local sStroke = Instance.new("UIStroke")
+        sStroke.Thickness = 1.5
+        sStroke.Color = Color3.fromRGB(0, 150, 255)
+        sStroke.Parent = shortcut
+
+        local actBtn = Instance.new("TextButton")
+        actBtn.Size = UDim2.new(0.76, 0, 1, 0)
+        actBtn.Position = UDim2.new(0, 6, 0, 0)
+        actBtn.BackgroundTransparency = 1
+        actBtn.Text = titleText .. ": " .. (getState() and "เปิด" or "ปิด")
+        actBtn.TextColor3 = getState() and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+        actBtn.Font = Enum.Font.GothamBold
+        actBtn.TextSize = 11
+        actBtn.Parent = shortcut
+
+        actBtn.MouseButton1Click:Connect(function()
+            toggleFunc()
+            actBtn.Text = titleText .. ": " .. (getState() and "เปิด" or "ปิด")
+            actBtn.TextColor3 = getState() and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+        end)
+
+        local delShortcut = Instance.new("TextButton")
+        delShortcut.Size = UDim2.new(0, 26, 0, 26)
+        delShortcut.Position = UDim2.new(1, -30, 0.5, -13)
+        delShortcut.BackgroundColor3 = Color3.fromRGB(190, 50, 50)
+        delShortcut.Text = "X"
+        delShortcut.TextColor3 = Color3.fromRGB(255, 255, 255)
+        delShortcut.Font = Enum.Font.GothamBold
+        delShortcut.TextSize = 11
+        delShortcut.Parent = shortcut
+        Instance.new("UICorner", delShortcut).CornerRadius = UDim.new(0, 4)
+
+        delShortcut.MouseButton1Click:Connect(function()
+            PlaySound(138122913)
+            shortcut:Destroy()
+        end)
+    end)
+end
+
+-- ==========================================
+-- 1. วิ่งเร็ว (ปรับได้ถึง 300 + บอกระดับกี่ร้อย)
+-- ==========================================
+local SpeedSection = CreateSection(96)
+local SpeedToggle = Instance.new("TextButton")
+SpeedToggle.Size = UDim2.new(1, -58, 0, 32)
+SpeedToggle.Position = UDim2.new(0, 10, 0, 8)
+SpeedToggle.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+SpeedToggle.Text = "วิ่งเร็ว: ปิดอยู่"
+SpeedToggle.TextColor3 = Color3.fromRGB(255, 100, 100)
+SpeedToggle.Font = Enum.Font.GothamBold
+SpeedToggle.TextSize = 14
+SpeedToggle.Parent = SpeedSection
+Instance.new("UICorner", SpeedToggle).CornerRadius = UDim.new(0, 6)
+
+local SpeedInfo = Instance.new("TextLabel")
+SpeedInfo.Size = UDim2.new(1, -20, 0, 20)
+SpeedInfo.Position = UDim2.new(0, 10, 0, 44)
+SpeedInfo.BackgroundTransparency = 1
+SpeedInfo.Text = "ความเร็ว: 16 / 300"
+SpeedInfo.TextColor3 = Color3.fromRGB(220, 220, 230)
+SpeedInfo.Font = Enum.Font.Gotham
+SpeedInfo.TextSize = 13
+SpeedInfo.Parent = SpeedSection
+
+local SpeedMinus = Instance.new("TextButton")
+SpeedMinus.Size = UDim2.new(0.46, 0, 0, 22)
+SpeedMinus.Position = UDim2.new(0.03, 0, 0, 67)
+SpeedMinus.BackgroundColor3 = Color3.fromRGB(60, 60, 78)
+SpeedMinus.Text = "- ลดความเร็ว (20)"
+SpeedMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedMinus.Font = Enum.Font.GothamBold
+SpeedMinus.TextSize = 12
+SpeedMinus.Parent = SpeedSection
+Instance.new("UICorner", SpeedMinus).CornerRadius = UDim.new(0, 5)
+
+local SpeedPlus = Instance.new("TextButton")
+SpeedPlus.Size = UDim2.new(0.46, 0, 0, 22)
+SpeedPlus.Position = UDim2.new(0.51, 0, 0, 67)
+SpeedPlus.BackgroundColor3 = Color3.fromRGB(60, 60, 78)
+SpeedPlus.Text = "+ เพิ่มความเร็ว (20)"
+SpeedPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedPlus.Font = Enum.Font.GothamBold
+SpeedPlus.TextSize = 12
+SpeedPlus.Parent = SpeedSection
+Instance.new("UICorner", SpeedPlus).CornerRadius = UDim.new(0, 5)
+
+local function UpdateSpeedDisplay()
+    local hundreds = math.floor(State.WalkSpeed / 100)
+    local subText = hundreds > 0 and (" (เร็ว " .. hundreds .. "00+)") or ""
+    SpeedInfo.Text = "ความเร็ว: " .. State.WalkSpeed .. " / 300" .. subText
+end
+
+local function ToggleSpeed()
+    State.SpeedEnabled = not State.SpeedEnabled
+    SpeedToggle.Text = "วิ่งเร็ว: " .. (State.SpeedEnabled and "เปิดใช้งาน" or "ปิดอยู่")
+    SpeedToggle.TextColor3 = State.SpeedEnabled and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+    if not State.SpeedEnabled and Humanoid then
+        Humanoid.WalkSpeed = 16
+    end
+end
+SpeedToggle.MouseButton1Click:Connect(ToggleSpeed)
+
+SpeedPlus.MouseButton1Click:Connect(function()
+    State.WalkSpeed = math.min(300, State.WalkSpeed + 20)
+    UpdateSpeedDisplay()
+end)
+
+SpeedMinus.MouseButton1Click:Connect(function()
+    State.WalkSpeed = math.max(16, State.WalkSpeed - 20)
+    UpdateSpeedDisplay()
+end)
+
+AddPlusButton(SpeedSection, "วิ่งเร็ว", ToggleSpeed, function() return State.SpeedEnabled end)
+
+-- ==========================================
+-- 2. กระโดดไม่จำกัด (คู่กับกระโดดสูง)
+-- ==========================================
+local JumpSection = CreateSection(96)
+
+local InfJumpBtn = Instance.new("TextButton")
+InfJumpBtn.Size = UDim2.new(0.45, 0, 0, 32)
+InfJumpBtn.Position = UDim2.new(0.025, 0, 0, 8)
+InfJumpBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+InfJumpBtn.Text = "กระโดดไม่จำกัด: ปิด"
+InfJumpBtn.TextColor3 = Color3.fromRGB(255, 100, 100)
+InfJumpBtn.Font = Enum.Font.GothamBold
+InfJumpBtn.TextSize = 12
+InfJumpBtn.Parent = JumpSection
+Instance.new("UICorner", InfJumpBtn).CornerRadius = UDim.new(0, 6)
+
+local HighJumpBtn = Instance.new("TextButton")
+HighJumpBtn.Size = UDim2.new(0.42, 0, 0, 32)
+HighJumpBtn.Position = UDim2.new(0.495, 0, 0, 8)
+HighJumpBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+HighJumpBtn.Text = "กระโดดสูง: ปิด"
+HighJumpBtn.TextColor3 = Color3.fromRGB(255, 100, 100)
+HighJumpBtn.Font = Enum.Font.GothamBold
+HighJumpBtn.TextSize = 12
+HighJumpBtn.Parent = JumpSection
+Instance.new("UICorner", HighJumpBtn).CornerRadius = UDim.new(0, 6)
+
+local JumpInfo = Instance.new("TextLabel")
+JumpInfo.Size = UDim2.new(1, -20, 0, 20)
+JumpInfo.Position = UDim2.new(0, 10, 0, 44)
+JumpInfo.BackgroundTransparency = 1
+JumpInfo.Text = "ความแรงกระโดดสูง: 50"
+JumpInfo.TextColor3 = Color3.fromRGB(220, 220, 230)
+JumpInfo.Font = Enum.Font.Gotham
+JumpInfo.TextSize = 12
+JumpInfo.Parent = JumpSection
+
+local JumpMinus = Instance.new("TextButton")
+JumpMinus.Size = UDim2.new(0.46, 0, 0, 22)
+JumpMinus.Position = UDim2.new(0.03, 0, 0, 67)
+JumpMinus.BackgroundColor3 = Color3.fromRGB(60, 60, 78)
+JumpMinus.Text = "- ลดความสูง"
+JumpMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+JumpMinus.Font = Enum.Font.GothamBold
+JumpMinus.TextSize = 12
+JumpMinus.Parent = JumpSection
+Instance.new("UICorner", JumpMinus).CornerRadius = UDim.new(0, 5)
+
+local JumpPlus = Instance.new("TextButton")
+JumpPlus.Size = UDim2.new(0.46, 0, 0, 22)
+JumpPlus.Position = UDim2.new(0.51, 0, 0, 67)
+JumpPlus.BackgroundColor3 = Color3.fromRGB(60, 60, 78)
+JumpPlus.Text = "+ เพิ่มความสูง"
+JumpPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+JumpPlus.Font = Enum.Font.GothamBold
+JumpPlus.TextSize = 12
+JumpPlus.Parent = JumpSection
+Instance.new("UICorner", JumpPlus).CornerRadius = UDim.new(0, 5)
+
+local function ToggleInfJump()
+    State.InfJump = not State.InfJump
+    InfJumpBtn.Text = "กระโดดไม่จำกัด: " .. (State.InfJump and "เปิด" or "ปิด")
+    InfJumpBtn.TextColor3 = State.InfJump and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+end
+InfJumpBtn.MouseButton1Click:Connect(ToggleInfJump)
+
+UserInputService.JumpRequest:Connect(function()
+    if State.InfJump and Humanoid then
+        Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end)
+
+local function ToggleHighJump()
+    State.HighJump = not State.HighJump
+    HighJumpBtn.Text = "กระโดดสูง: " .. (State.HighJump and "เปิด" or "ปิด")
+    HighJumpBtn.TextColor3 = State.HighJump and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+    if not State.HighJump and Humanoid then
+        Humanoid.JumpPower = 50
+    end
+end
+HighJumpBtn.MouseButton1Click:Connect(ToggleHighJump)
+
+JumpPlus.MouseButton1Click:Connect(function()
+    State.JumpPower = math.min(350, State.JumpPower + 25)
+    JumpInfo.Text = "ความแรงกระโดดสูง: " .. State.JumpPower
+end)
+
+JumpMinus.MouseButton1Click:Connect(function()
+    State.JumpPower = math.max(50, State.JumpPower - 25)
+    JumpInfo.Text = "ความแรงกระโดดสูง: " .. State.JumpPower
+end)
+
+AddPlusButton(JumpSection, "โดดไม่จำกัด", ToggleInfJump, function() return State.InfJump end)
+
+-- ==========================================
+-- 3. ลอยหา NPC อัตโนมัติและเปลี่ยนเป้าเมื่อตาย
+-- ==========================================
+local NPCSection = CreateSection(96)
+local NPCToggle = Instance.new("TextButton")
+NPCToggle.Size = UDim2.new(1, -58, 0, 32)
+NPCToggle.Position = UDim2.new(0, 10, 0, 8)
+NPCToggle.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+NPCToggle.Text = "ลอยหา NPC อัตโนมัติ: ปิดอยู่"
+NPCToggle.TextColor3 = Color3.fromRGB(255, 100, 100)
+NPCToggle.Font = Enum.Font.GothamBold
+NPCToggle.TextSize = 14
+NPCToggle.Parent = NPCSection
+Instance.new("UICorner", NPCToggle).CornerRadius = UDim.new(0, 6)
+
+local NPCFlyInfo = Instance.new("TextLabel")
+NPCFlyInfo.Size = UDim2.new(1, -20, 0, 20)
+NPCFlyInfo.Position = UDim2.new(0, 10, 0, 44)
+NPCFlyInfo.BackgroundTransparency = 1
+NPCFlyInfo.Text = "ความเร็วลอยหา NPC: 50"
+NPCFlyInfo.TextColor3 = Color3.fromRGB(220, 220, 230)
+NPCFlyInfo.Font = Enum.Font.Gotham
+NPCFlyInfo.TextSize = 13
+NPCFlyInfo.Parent = NPCSection
+
+local NPCMinus = Instance.new("TextButton")
+NPCMinus.Size = UDim2.new(0.46, 0, 0, 22)
+NPCMinus.Position = UDim2.new(0.03, 0, 0, 67)
+NPCMinus.BackgroundColor3 = Color3.fromRGB(60, 60, 78)
+NPCMinus.Text = "- ลดความเร็วลอย"
+NPCMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+NPCMinus.Font = Enum.Font.GothamBold
+NPCMinus.TextSize = 12
+NPCMinus.Parent = NPCSection
+Instance.new("UICorner", NPCMinus).CornerRadius = UDim.new(0, 5)
+
+local NPCPlus = Instance.new("TextButton")
+NPCPlus.Size = UDim2.new(0.46, 0, 0, 22)
+NPCPlus.Position = UDim2.new(0.51, 0, 0, 67)
+NPCPlus.BackgroundColor3 = Color3.fromRGB(60, 60, 78)
+NPCPlus.Text = "+ เพิ่มความเร็วลอย"
+NPCPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+NPCPlus.Font = Enum.Font.GothamBold
+NPCPlus.TextSize = 12
+NPCPlus.Parent = NPCSection
+Instance.new("UICorner", NPCPlus).CornerRadius = UDim.new(0, 5)
+
+local function ToggleNPC()
+    State.AutoFarmNPC = not State.AutoFarmNPC
+    NPCToggle.Text = "ลอยหา NPC อัตโนมัติ: " .. (State.AutoFarmNPC and "เปิดใช้งาน" or "ปิดอยู่")
+    NPCToggle.TextColor3 = State.AutoFarmNPC and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+    if not State.AutoFarmNPC and RootPart then
+        RootPart.Velocity = Vector3.new(0, 0, 0)
+    end
+end
+NPCToggle.MouseButton1Click:Connect(ToggleNPC)
+
+NPCPlus.MouseButton1Click:Connect(function()
+    State.NPCFlySpeed = math.min(500, State.NPCFlySpeed + 25)
+    NPCFlyInfo.Text = "ความเร็วลอยหา NPC: " .. State.NPCFlySpeed
+end)
+
+NPCMinus.MouseButton1Click:Connect(function()
+    State.NPCFlySpeed = math.max(10, State.NPCFlySpeed - 25)
+    NPCFlyInfo.Text = "ความเร็วลอยหา NPC: " .. State.NPCFlySpeed
+end)
+
+local function GetNearestNPC()
+    local closestHRP = nil
+    local shortestDist = math.huge
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj ~= Character then
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            local hrp = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
+            if hum and hrp and hum.Health > 0 and not Players:GetPlayerFromCharacter(obj) then
+                local dist = (RootPart.Position - hrp.Position).Magnitude
+                if dist < shortestDist then
+                    shortestDist = dist
+                    closestHRP = hrp
+                end
+            end
+        end
+    end
+    return closestHRP
+end
+
+AddPlusButton(NPCSection, "ลอยหา NPC", ToggleNPC, function() return State.AutoFarmNPC end)
+
+-- ==========================================
+-- 4. สคริปต์บิน (Fly) ปรับความเร็วสูงสุด 500
+-- ==========================================
+local FlySection = CreateSection(96)
+local FlyToggle = Instance.new("TextButton")
+FlyToggle.Size = UDim2.new(1, -58, 0, 32)
+FlyToggle.Position = UDim2.new(0, 10, 0, 8)
+FlyToggle.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+FlyToggle.Text = "บิน (Fly): ปิดอยู่"
+FlyToggle.TextColor3 = Color3.fromRGB(255, 100, 100)
+FlyToggle.Font = Enum.Font.GothamBold
+FlyToggle.TextSize = 14
+FlyToggle.Parent = FlySection
+Instance.new("UICorner", FlyToggle).CornerRadius = UDim.new(0, 6)
+
+local FlyValueInfo = Instance.new("TextLabel")
+FlyValueInfo.Size = UDim2.new(1, -20, 0, 20)
+FlyValueInfo.Position = UDim2.new(0, 10, 0, 44)
+FlyValueInfo.BackgroundTransparency = 1
+FlyValueInfo.Text = "ความเร็วบิน: 100 / 500"
+FlyValueInfo.TextColor3 = Color3.fromRGB(220, 220, 230)
+FlyValueInfo.Font = Enum.Font.Gotham
+FlyValueInfo.TextSize = 13
+FlyValueInfo.Parent = FlySection
+
+local FlySpeedMinus = Instance.new("TextButton")
+FlySpeedMinus.Size = UDim2.new(0.46, 0, 0, 22)
+FlySpeedMinus.Position = UDim2.new(0.03, 0, 0, 67)
+FlySpee
